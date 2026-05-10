@@ -1,0 +1,670 @@
+@model TechStore.ViewModels.DashboardViewModel
+
+@{
+    ViewData["Title"] = "Dashboard";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    int chartMax  = Model.Last7Days.Any() ? Math.Max(Model.Last7Days.Max(d => Math.Max(d.StockIn, d.StockOut)), 1) : 1;
+    int topInMax  = Model.TopStockIn.Any()  ? Math.Max(Model.TopStockIn.Max(t => t.Total), 1)  : 1;
+    int topOutMax = Model.TopStockOut.Any() ? Math.Max(Model.TopStockOut.Max(t => t.Total), 1) : 1;
+    decimal thisMaxRev = Model.ThisMonth.TopProducts.Any() ? Model.ThisMonth.TopProducts.Max(t => t.Revenue) : 1;
+    decimal lastMaxRev = Model.LastMonth.TopProducts.Any() ? Model.LastMonth.TopProducts.Max(t => t.Revenue) : 1;
+}
+
+@section Styles {
+<style>
+    .dashboard { display: flex; flex-direction: column; gap: 20px; }
+
+    /* KPI */
+    .kpi-grid { display: grid; grid-template-columns: repeat(5,1fr); gap: 12px; }
+
+    .kpi-card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 16px 18px;
+        box-shadow: var(--shadow);
+        display: flex; flex-direction: column; gap: 8px;
+        transition: box-shadow .15s;
+    }
+
+    .kpi-card:hover { box-shadow: var(--shadow-md); }
+
+    .kpi-icon-row {
+        display: flex; align-items: center; justify-content: space-between;
+    }
+
+    .kpi-icon {
+        width: 32px; height: 32px; border-radius: var(--radius);
+        display: grid; place-items: center; font-size: 15px;
+    }
+
+    .kpi-icon.blue   { background: var(--accent-soft); }
+    .kpi-icon.green  { background: var(--green-soft); }
+    .kpi-icon.amber  { background: var(--amber-soft); }
+    .kpi-icon.red    { background: var(--red-soft); }
+    .kpi-icon.purple { background: var(--purple-soft); }
+
+    .kpi-value {
+        font-size: 24px; font-weight: 700;
+        color: var(--ink); line-height: 1;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-label { font-size: 12px; color: var(--ink-muted); }
+    .kpi-note  { font-size: 10px; color: var(--ink-muted); font-style: italic; }
+
+    /* TWO COL */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+
+    /* ALERTS */
+    .alerts-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+
+    .alert-card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+        box-shadow: var(--shadow);
+    }
+
+    .alert-card-header {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-soft);
+    }
+
+    .alert-card-title { font-size: 12px; font-weight: 600; color: var(--ink); }
+    .alert-count { font-size: 18px; font-weight: 700; }
+    .alert-count.amber { color: var(--amber); }
+    .alert-count.red   { color: var(--red); }
+    .alert-count.purple{ color: var(--purple); }
+
+    .alert-list { padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+
+    .alert-row {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 6px 8px; border-radius: var(--radius);
+        font-size: 12px;
+        transition: background .1s;
+    }
+
+    .alert-row:hover { background: var(--panel-alt); }
+    .alert-row-name { color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 65%; }
+    .alert-row-val  { font-weight: 600; font-family: var(--font-mono); font-size: 11px; }
+    .alert-row-val.amber { color: var(--amber); }
+    .alert-row-val.red   { color: var(--red); }
+    .alert-row-val.purple{ color: var(--purple); }
+
+    .alert-empty { font-size: 12px; color: var(--ink-muted); text-align: center; padding: 12px 8px; }
+
+    /* CHART */
+    .chart-legend { display: flex; gap: 16px; padding: 14px 18px 0; }
+    .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+    .legend-label { font-size: 12px; color: var(--ink-muted); }
+
+    .chart-bars {
+        display: flex; align-items: flex-end; gap: 8px;
+        height: 140px; padding: 8px 18px 0;
+    }
+
+    .chart-day { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; }
+    .chart-bar-group { flex: 1; display: flex; align-items: flex-end; gap: 2px; width: 100%; }
+
+    .bar { flex: 1; border-radius: 3px 3px 0 0; min-height: 3px; cursor: default; transition: opacity .15s; position: relative; }
+    .bar:hover { opacity: .7; }
+
+    .bar-in  { background: var(--accent); }
+    .bar-out { background: #e5e7eb; }
+
+    .bar[data-tooltip]:hover::after {
+        content: attr(data-tooltip);
+        position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%);
+        background: var(--ink); color: var(--panel);
+        font-size: 11px; padding: 3px 8px; border-radius: 5px;
+        white-space: nowrap; pointer-events: none; z-index: 20;
+    }
+
+    .chart-label { font-size: 10px; color: var(--ink-muted); }
+    .chart-date  { font-size: 9px; color: var(--border); }
+    .chart-bottom { display: flex; justify-content: space-between; padding: 8px 18px 14px; border-top: 1px solid var(--border-soft); margin-top: 8px; }
+    .chart-stat { text-align: center; }
+    .chart-stat-val { font-size: 16px; font-weight: 700; color: var(--ink); }
+    .chart-stat-lbl { font-size: 11px; color: var(--ink-muted); }
+
+    /* ACTIVITY */
+    .activity-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 18px; border-bottom: 1px solid var(--border-soft); }
+    .activity-item:last-child { border-bottom: none; }
+
+    .activity-dot {
+        width: 30px; height: 30px; border-radius: var(--radius);
+        display: grid; place-items: center; font-size: 13px; flex-shrink: 0;
+        margin-top: 1px;
+    }
+
+    .activity-dot.in  { background: var(--accent-soft); }
+    .activity-dot.out { background: var(--panel-alt); }
+
+    .activity-body { flex: 1; min-width: 0; }
+    .activity-title { font-size: 13px; font-weight: 500; color: var(--ink); }
+    .activity-detail { font-size: 12px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+    .activity-time { font-size: 11px; color: var(--ink-muted); flex-shrink: 0; padding-top: 3px; font-family: var(--font-mono); }
+
+    /* TOP PRODUCTS */
+    .top-item { display: flex; align-items: center; gap: 10px; padding: 8px 18px; border-bottom: 1px solid var(--border-soft); }
+    .top-item:last-child { border-bottom: none; }
+    .top-rank { font-size: 11px; font-weight: 600; color: var(--ink-muted); width: 18px; text-align: center; flex-shrink: 0; }
+    .top-info { flex: 1; min-width: 0; }
+    .top-name { font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-cat  { font-size: 11px; color: var(--ink-muted); margin-top: 1px; }
+    .top-bar-wrap { flex: 2; background: var(--panel-alt); border-radius: 99px; height: 5px; overflow: hidden; }
+    .top-bar-fill { height: 100%; border-radius: 99px; }
+    .top-bar-fill.in  { background: var(--accent); }
+    .top-bar-fill.out { background: var(--ink-muted); }
+    .top-total { font-size: 12px; font-weight: 600; color: var(--ink-soft); width: 32px; text-align: right; flex-shrink: 0; font-family: var(--font-mono); }
+
+    /* MONTHLY SALES */
+    .sales-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    .sales-header { padding: 14px 18px; border-bottom: 1px solid var(--border-soft); }
+    .sales-month  { font-size: 13px; font-weight: 600; color: var(--ink); }
+    .sales-sub    { font-size: 11px; color: var(--ink-muted); margin-top: 2px; }
+    .sales-stats  { display: flex; gap: 16px; margin-top: 8px; }
+    .sales-stat-val { font-size: 20px; font-weight: 700; color: var(--green); font-variant-numeric: tabular-nums; }
+    .sales-stat-lbl { font-size: 11px; color: var(--ink-muted); margin-top: 1px; }
+
+    .sales-item { display: flex; align-items: center; gap: 10px; padding: 9px 18px; border-bottom: 1px solid var(--border-soft); }
+    .sales-item:last-child { border-bottom: none; }
+
+    .sales-medal { font-size: 14px; width: 22px; text-align: center; flex-shrink: 0; }
+    .sales-info  { flex: 1; min-width: 0; }
+    .sales-name  { font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sales-cat   { font-size: 11px; color: var(--ink-muted); margin-top: 1px; }
+    .sales-bar-wrap { flex: 2; background: var(--panel-alt); border-radius: 99px; height: 5px; overflow: hidden; }
+    .sales-bar-fill { height: 100%; border-radius: 99px; background: var(--green); }
+    .sales-meta  { text-align: right; flex-shrink: 0; }
+    .sales-units { font-size: 12px; font-weight: 600; color: var(--ink-soft); font-family: var(--font-mono); }
+    .sales-rev   { font-size: 11px; color: var(--green); margin-top: 1px; }
+
+    .sales-empty { text-align: center; padding: 20px; font-size: 12px; color: var(--ink-muted); }
+
+    /* CATEGORY PIE */
+    .pie-layout { display: flex; align-items: center; gap: 24px; padding: 18px; }
+    .pie-svg-wrap { flex-shrink: 0; position: relative; width: 160px; height: 160px; }
+    .pie-svg-wrap svg { transform: rotate(-90deg); width: 160px; height: 160px; }
+    .pie-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+    .pie-center-total { font-size: 18px; font-weight: 700; color: var(--ink); }
+    .pie-center-sub   { font-size: 10px; color: var(--ink-muted); margin-top: 2px; }
+    .pie-legend { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+    .pie-legend-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: var(--radius); transition: background .1s; cursor: default; }
+    .pie-legend-item:hover { background: var(--panel-alt); }
+    .pie-legend-dot  { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+    .pie-legend-name { font-size: 12px; color: var(--ink-soft); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pie-legend-pct  { font-size: 11px; font-weight: 600; color: var(--ink-muted); font-family: var(--font-mono); }
+    .pie-legend-units{ font-size: 11px; color: var(--ink-muted); width: 60px; text-align: right; font-family: var(--font-mono); }
+
+    /* Pie tooltip */
+    .pie-tooltip {
+        position: fixed;
+        background: var(--ink);
+        color: var(--panel);
+        padding: 6px 10px;
+        border-radius: var(--radius);
+        font-size: 12px;
+        font-family: inherit;
+        pointer-events: none;
+        z-index: 9999;
+        white-space: nowrap;
+        display: none;
+        box-shadow: 0 4px 12px rgba(0,0,0,.15);
+    }
+
+    .pie-tooltip strong { font-weight: 600; display: block; margin-bottom: 2px; }
+    .pie-tooltip span   { color: rgba(255,255,255,.7); font-size: 11px; }
+
+    .pie-slice { cursor: pointer; transition: opacity .15s; }
+    .pie-slice:hover { opacity: .8; }
+
+    /* QUICK ACTIONS */
+    .qa-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; padding: 14px 18px; }
+
+    .qa-btn {
+        display: flex; flex-direction: column; align-items: center; gap: 6px;
+        padding: 14px 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--panel);
+        text-decoration: none; color: var(--ink);
+        font-size: 12px; font-weight: 500; font-family: inherit;
+        cursor: pointer; transition: all .15s; text-align: center;
+    }
+
+    .qa-btn:hover { background: var(--panel-alt); border-color: var(--accent); color: var(--accent); text-decoration: none; }
+    .qa-btn-icon { font-size: 20px; }
+
+    /* RESPONSIVE */
+    @@media (max-width: 1200px) { .kpi-grid { grid-template-columns: repeat(3,1fr); } }
+    @@media (max-width: 1024px) { .alerts-grid { grid-template-columns: 1fr 1fr; } .sales-grid { grid-template-columns: 1fr; } }
+    @@media (max-width: 768px) {
+        .kpi-grid { grid-template-columns: 1fr 1fr; }
+        .two-col, .alerts-grid, .sales-grid { grid-template-columns: 1fr; }
+        .qa-grid { grid-template-columns: repeat(2,1fr); }
+        .pie-layout { flex-direction: column; }
+    }
+    @@media (max-width: 480px) { .kpi-grid { grid-template-columns: 1fr 1fr; } }
+</style>
+}
+
+<div class="dashboard">
+
+    <!-- KPI -->
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-icon-row">
+                <div class="kpi-icon blue">📦</div>
+                <span class="badge badge-blue">Total</span>
+            </div>
+            <div class="kpi-value">@Model.TotalProducts</div>
+            <div class="kpi-label">Products</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon-row">
+                <div class="kpi-icon amber">⚠️</div>
+                <span class="badge badge-amber">Alert</span>
+            </div>
+            <div class="kpi-value">@Model.LowStockCount</div>
+            <div class="kpi-label">Low Stock</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon-row">
+                <div class="kpi-icon red">✕</div>
+                <span class="badge badge-red">Critical</span>
+            </div>
+            <div class="kpi-value">@Model.OutOfStockCount</div>
+            <div class="kpi-label">Out of Stock</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon-row">
+                <div class="kpi-icon blue">🔄</div>
+                <span class="badge badge-neutral">Today</span>
+            </div>
+            <div class="kpi-value">@Model.TodayMovementsCount</div>
+            <div class="kpi-label">Movements</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-icon-row">
+                <div class="kpi-icon green">💰</div>
+                <span class="badge badge-green">Value</span>
+            </div>
+            <div class="kpi-value" style="font-size:18px;">$@Model.TotalInventoryValue.ToString("N0")</div>
+            <div class="kpi-label">Inventory Value</div>
+            <div class="kpi-note">* Cost price based</div>
+        </div>
+    </div>
+
+    <!-- ALERTS -->
+    <div class="alerts-grid">
+        <div class="alert-card">
+            <div class="alert-card-header">
+                <span class="alert-card-title">Low Stock</span>
+                <span class="alert-count amber">@Model.LowStockCount</span>
+            </div>
+            <div class="alert-list">
+                @if (!Model.LowStockProducts.Any())
+                {
+                    <div class="alert-empty">All products well stocked ✓</div>
+                }
+                else
+                {
+                    @foreach (var p in Model.LowStockProducts)
+                    {
+                        <div class="alert-row">
+                            <span class="alert-row-name" title="@p.Name">@p.Name</span>
+                            <span class="alert-row-val amber">@p.StockQuantity / @p.MinStockLevel</span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+
+        <div class="alert-card">
+            <div class="alert-card-header">
+                <span class="alert-card-title">Out of Stock</span>
+                <span class="alert-count red">@Model.OutOfStockCount</span>
+            </div>
+            <div class="alert-list">
+                @if (!Model.OutOfStockProducts.Any())
+                {
+                    <div class="alert-empty">No out-of-stock products ✓</div>
+                }
+                else
+                {
+                    @foreach (var p in Model.OutOfStockProducts)
+                    {
+                        <div class="alert-row">
+                            <span class="alert-row-name" title="@p.Name">@p.Name</span>
+                            <span class="alert-row-val red">0 units</span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+
+        <div class="alert-card">
+            <div class="alert-card-header">
+                <span class="alert-card-title">Overstock</span>
+                <span class="alert-count purple">@Model.OverstockProducts.Count</span>
+            </div>
+            <div class="alert-list">
+                @if (!Model.OverstockProducts.Any())
+                {
+                    <div class="alert-empty">No overstock issues ✓</div>
+                }
+                else
+                {
+                    @foreach (var p in Model.OverstockProducts)
+                    {
+                        <div class="alert-row">
+                            <span class="alert-row-name" title="@p.Name">@p.Name</span>
+                            <span class="alert-row-val purple">@p.StockQuantity</span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- CHART + ACTIVITY -->
+    <div class="two-col">
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">Stock Movement — Last 7 Days</span>
+                <div style="display:flex;gap:12px;">
+                    <span class="legend-label"><span class="legend-dot" style="background:var(--accent);"></span>In</span>
+                    <span class="legend-label"><span class="legend-dot" style="background:#e5e7eb;"></span>Out</span>
+                </div>
+            </div>
+            <div class="chart-bars">
+                @foreach (var d in Model.Last7Days)
+                {
+                    var inP  = chartMax > 0 ? (double)d.StockIn  / chartMax * 100 : 0;
+                    var outP = chartMax > 0 ? (double)d.StockOut / chartMax * 100 : 0;
+                    <div class="chart-day">
+                        <div class="chart-bar-group">
+                            <div class="bar bar-in"
+                                 style="height:@(inP.ToString("F1",System.Globalization.CultureInfo.InvariantCulture))%"
+                                 data-tooltip="In: @d.StockIn"></div>
+                            <div class="bar bar-out"
+                                 style="height:@(outP.ToString("F1",System.Globalization.CultureInfo.InvariantCulture))%"
+                                 data-tooltip="Out: @d.StockOut"></div>
+                        </div>
+                        <div class="chart-label">@d.Day</div>
+                    </div>
+                }
+            </div>
+            <div class="chart-bottom">
+                @{ var totalIn = Model.Last7Days.Sum(d => d.StockIn); var totalOut = Model.Last7Days.Sum(d => d.StockOut); }
+                <div class="chart-stat"><div class="chart-stat-val">@totalIn</div><div class="chart-stat-lbl">Total In</div></div>
+                <div class="chart-stat"><div class="chart-stat-val">@totalOut</div><div class="chart-stat-lbl">Total Out</div></div>
+                <div class="chart-stat"><div class="chart-stat-val">@(totalIn - totalOut)</div><div class="chart-stat-lbl">Net</div></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">Recent Activity</span>
+                <span class="badge badge-neutral">Last 15</span>
+            </div>
+            @if (!Model.RecentActivities.Any())
+            {
+                <div class="empty-state"><div class="empty-state-text">No recent activity</div></div>
+            }
+            else
+            {
+                @foreach (var a in Model.RecentActivities)
+                {
+                    <div class="activity-item">
+                        <div class="activity-dot @a.Type">@a.Icon</div>
+                        <div class="activity-body">
+                            <div class="activity-title">@a.Title</div>
+                            <div class="activity-detail" title="@a.Detail">@a.Detail</div>
+                        </div>
+                        <div class="activity-time">@a.TimeAgo</div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+
+    <!-- MONTHLY SALES -->
+    <div class="sales-grid">
+        @{
+            var months    = new[] { Model.ThisMonth, Model.LastMonth };
+            string[] rCls = { "gold","silver","bronze" };
+            string[] meds = { "🥇","🥈","🥉" };
+            decimal[] mrevs = { thisMaxRev, lastMaxRev };
+        }
+        @for (int mi = 0; mi < 2; mi++)
+        {
+            var ms = months[mi]; var mr = mrevs[mi];
+            <div class="card">
+                <div class="sales-header">
+                    <div class="sales-month">@ms.MonthLabel</div>
+                    <div class="sales-sub">Top 3 best-selling products</div>
+                    <div class="sales-stats">
+                        <div>
+                            <div class="sales-stat-val">$@ms.TotalRevenue.ToString("N0")</div>
+                            <div class="sales-stat-lbl">Revenue</div>
+                        </div>
+                        <div>
+                            <div class="sales-stat-val" style="color:var(--ink);">@ms.TotalUnitsSold</div>
+                            <div class="sales-stat-lbl">Units sold</div>
+                        </div>
+                    </div>
+                </div>
+                @if (!ms.TopProducts.Any())
+                {
+                    <div class="sales-empty">No completed orders this period</div>
+                }
+                else
+                {
+                    @for (int ti = 0; ti < ms.TopProducts.Count; ti++)
+                    {
+                        var t = ms.TopProducts[ti];
+                        var pct = mr > 0 ? (double)t.Revenue / (double)mr * 100 : 0;
+                        <div class="sales-item">
+                            <span class="sales-medal">@meds[ti]</span>
+                            <div class="sales-info">
+                                <div class="sales-name" title="@t.Name">@t.Name</div>
+                                <div class="sales-cat">@t.Category</div>
+                            </div>
+                            <div class="sales-bar-wrap">
+                                <div class="sales-bar-fill" style="width:@(pct.ToString("F1",System.Globalization.CultureInfo.InvariantCulture))%"></div>
+                            </div>
+                            <div class="sales-meta">
+                                <div class="sales-units">@t.UnitsSold</div>
+                                <div class="sales-rev">$@t.Revenue.ToString("N0")</div>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        }
+    </div>
+
+    <!-- TOP STOCK IN/OUT -->
+    <div class="two-col">
+        <div class="card">
+            <div class="card-header"><span class="card-title">Top 5 — Stock In</span></div>
+            @if (!Model.TopStockIn.Any()) { <div class="empty-state"><div class="empty-state-text">No data yet</div></div> }
+            else
+            {
+                int r = 1;
+                @foreach (var t in Model.TopStockIn)
+                {
+                    var pct = topInMax > 0 ? (double)t.Total / topInMax * 100 : 0;
+                    <div class="top-item">
+                        <div class="top-rank">@(r++)</div>
+                        <div class="top-info">
+                            <div class="top-name" title="@t.Name">@t.Name</div>
+                            <div class="top-cat">@t.Category</div>
+                        </div>
+                        <div class="top-bar-wrap"><div class="top-bar-fill in" style="width:@(pct.ToString("F1",System.Globalization.CultureInfo.InvariantCulture))%"></div></div>
+                        <div class="top-total">@t.Total</div>
+                    </div>
+                }
+            }
+        </div>
+        <div class="card">
+            <div class="card-header"><span class="card-title">Top 5 — Stock Out</span></div>
+            @if (!Model.TopStockOut.Any()) { <div class="empty-state"><div class="empty-state-text">No data yet</div></div> }
+            else
+            {
+                int r = 1;
+                @foreach (var t in Model.TopStockOut)
+                {
+                    var pct = topOutMax > 0 ? (double)t.Total / topOutMax * 100 : 0;
+                    <div class="top-item">
+                        <div class="top-rank">@(r++)</div>
+                        <div class="top-info">
+                            <div class="top-name" title="@t.Name">@t.Name</div>
+                            <div class="top-cat">@t.Category</div>
+                        </div>
+                        <div class="top-bar-wrap"><div class="top-bar-fill out" style="width:@(pct.ToString("F1",System.Globalization.CultureInfo.InvariantCulture))%"></div></div>
+                        <div class="top-total">@t.Total</div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+
+    <!-- CATEGORY PIE -->
+    <div class="card">
+        <div class="card-header"><span class="card-title">Stock by Category</span></div>
+        @{
+            string[] pieColors = { "#6082e6","#16a34a","#d97706","#dc2626","#7c3aed","#0891b2","#ea580c","#65a30d","#db2777","#0d9488" };
+            int totalCatStock  = Model.CategoryStats.Any() ? Model.CategoryStats.Sum(c => c.TotalStock) : 0;
+            if (totalCatStock == 0) totalCatStock = 1;
+            double circ = 2 * Math.PI * 64.0;
+            double off  = 0;
+            var segs = Model.CategoryStats.Select((c, i) => {
+                double share = (double)c.TotalStock / totalCatStock;
+                double dash  = share * circ;
+                double gap   = circ - dash;
+                var s = new { c.Category, c.TotalStock, c.ProductCount,
+                    Color  = pieColors[i % pieColors.Length],
+                    Dash   = dash.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+                    Gap    = gap.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+                    Offset = off.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+                    Pct    = (share * 100).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)
+                };
+                off += dash;
+                return s;
+            }).ToList();
+        }
+        @if (!Model.CategoryStats.Any())
+        {
+            <div class="empty-state"><div class="empty-state-text">No categories found</div></div>
+        }
+        else
+        {
+            <div class="pie-layout">
+                <div class="pie-svg-wrap">
+                    <svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">
+                        <circle cx="80" cy="80" r="64" fill="none" stroke="var(--border)" stroke-width="28"/>
+                        @foreach (var s in segs)
+                        {
+                            <circle class="pie-slice" cx="80" cy="80" r="64" fill="none"
+                                    stroke="@s.Color" stroke-width="28"
+                                    stroke-dasharray="@s.Dash @s.Gap"
+                                    stroke-dashoffset="-@s.Offset"
+                                    stroke-linecap="butt"
+                                    data-name="@s.Category"
+                                    data-pct="@s.Pct"
+                                    data-units="@s.TotalStock">
+                            </circle>
+                        }
+                        <circle cx="80" cy="80" r="48" fill="var(--panel)" style="pointer-events:none;"/>
+                    </svg>
+                    <div class="pie-center">
+                        <div class="pie-center-total">@totalCatStock</div>
+                        <div class="pie-center-sub">units</div>
+                    </div>
+                </div>
+                <div class="pie-legend">
+                    @foreach (var s in segs)
+                    {
+                        <div class="pie-legend-item"
+                             data-name="@s.Category" data-pct="@s.Pct" data-units="@s.TotalStock">
+                            <div class="pie-legend-dot" style="background:@s.Color;"></div>
+                            <div class="pie-legend-name" title="@s.Category">@s.Category</div>
+                            <div class="pie-legend-pct">@s.Pct%</div>
+                            <div class="pie-legend-units">@s.TotalStock</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- PIE TOOLTIP -->
+    <div class="pie-tooltip" id="pieTooltip">
+        <strong id="pieTooltipName"></strong>
+        <span id="pieTooltipDetail"></span>
+    </div>
+
+    <!-- QUICK ACTIONS -->
+    <div class="card">
+        <div class="card-header"><span class="card-title">Quick Actions</span></div>
+        <div class="qa-grid">
+            <a href="@Url.Action("Products","Product")" class="qa-btn">
+                <span class="qa-btn-icon">➕</span>Add Product
+            </a>
+            <a href="@Url.Action("Stock","Stock")" class="qa-btn">
+                <span class="qa-btn-icon">📥</span>Stock In
+            </a>
+            <a href="@Url.Action("Stock","Stock")" class="qa-btn">
+                <span class="qa-btn-icon">📤</span>Stock Out
+            </a>
+            <a href="@Url.Action("Orders","Order")" class="qa-btn">
+                <span class="qa-btn-icon">🛒</span>New Order
+            </a>
+        </div>
+    </div>
+
+</div>
+
+@section Scripts {
+<script>
+    const tooltip = document.getElementById('pieTooltip');
+    const tName   = document.getElementById('pieTooltipName');
+    const tDetail = document.getElementById('pieTooltipDetail');
+
+    function showTooltip(el, e) {
+        tName.textContent   = el.dataset.name;
+        tDetail.textContent = el.dataset.units + ' units — ' + el.dataset.pct + '%';
+        tooltip.style.display = 'block';
+        moveTooltip(e);
+    }
+
+    function moveTooltip(e) {
+        tooltip.style.left = (e.clientX + 14) + 'px';
+        tooltip.style.top  = (e.clientY - 36) + 'px';
+    }
+
+    function hideTooltip() { tooltip.style.display = 'none'; }
+
+    document.querySelectorAll('.pie-slice').forEach(el => {
+        el.addEventListener('mouseenter', e => showTooltip(el, e));
+        el.addEventListener('mousemove',  e => moveTooltip(e));
+        el.addEventListener('mouseleave', hideTooltip);
+    });
+
+    document.querySelectorAll('.pie-legend-item').forEach(el => {
+        el.addEventListener('mouseenter', e => showTooltip(el, e));
+        el.addEventListener('mousemove',  e => moveTooltip(e));
+        el.addEventListener('mouseleave', hideTooltip);
+    });
+</script>
+}

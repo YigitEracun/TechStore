@@ -1,0 +1,337 @@
+@model List<TechStore.Models.Product>
+
+@{
+    ViewData["Title"] = "Stock";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    int totalOkAll  = (ViewBag.TotalOkAll  as int?) ?? 0;
+    int totalLowAll = (ViewBag.TotalLowAll as int?) ?? 0;
+    int totalOutAll = (ViewBag.TotalOutAll as int?) ?? 0;
+
+    var categoryList = ViewBag.Categories as System.Collections.IEnumerable ?? new List<object>();
+    var brandList    = ViewBag.Brands    as List<string> ?? new List<string>();
+
+    int totalCount   = ViewBag.TotalCount  != null ? (int)ViewBag.TotalCount  : 0;
+    string curSearch = ViewBag.Search      ?? "";
+    string curCat    = ViewBag.CategoryId  ?? "";
+    string curBrand  = ViewBag.Brand       ?? "";
+    string curStock  = ViewBag.StockStatus ?? "";
+    string curSort   = ViewBag.SortBy      ?? "name";
+    string curDir    = ViewBag.SortDir     ?? "asc";
+}
+
+@section Styles {
+<style>
+    .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .page-title  { font-size: 18px; font-weight: 600; color: var(--ink); }
+
+    .stat-pills { display: flex; gap: 8px; }
+
+    .filter-bar { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px; margin-bottom: 16px; box-shadow: var(--shadow); }
+    .filter-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+
+    .search-wrap { flex: 1; min-width: 200px; position: relative; }
+    .search-wrap input { padding-left: 32px; }
+    .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--ink-muted); font-size: 13px; pointer-events: none; }
+
+    .filter-group { display: flex; flex-direction: column; gap: 4px; }
+    .filter-group-label { font-size: 10px; font-weight: 600; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .06em; }
+
+    .form-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px 18px; margin-bottom: 16px; box-shadow: var(--shadow); }
+    .form-card-title { font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 12px; }
+    .quick-form-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 10px; align-items: flex-end; }
+
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-label { font-size: 12px; font-weight: 500; color: var(--ink-soft); }
+
+    .stock-bar-wrap { display: flex; align-items: center; gap: 8px; }
+    .stock-bar { flex: 1; height: 4px; border-radius: 99px; background: var(--panel-alt); overflow: hidden; min-width: 48px; }
+    .stock-bar-fill { height: 100%; border-radius: 99px; }
+    .stock-bar-fill.ok  { background: var(--accent); }
+    .stock-bar-fill.low { background: var(--amber); }
+    .stock-bar-fill.out { background: var(--border); }
+    .stock-num { font-family: var(--font-mono); font-size: 13px; font-weight: 600; }
+    .stock-num.ok  { color: var(--ink); }
+    .stock-num.low { color: var(--amber); }
+    .stock-num.out { color: var(--ink-muted); }
+    .stock-min { font-size: 11px; color: var(--ink-muted); }
+    .actions-cell { display: flex; gap: 6px; }
+
+    .table-footer { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; border-top: 1px solid var(--border-soft); flex-wrap: wrap; gap: 8px; }
+    .table-footer-info { font-size: 12px; color: var(--ink-muted); }
+
+    /* MODAL */
+    .modal-product-info { background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 16px; }
+    .modal-product-name { font-size: 14px; font-weight: 600; color: var(--ink); }
+    .modal-product-meta { font-size: 12px; color: var(--ink-muted); margin-top: 3px; }
+
+    /* Error popup */
+    .error-popup { display: none; position: fixed; top: 20px; right: 20px; z-index: 9999; background: var(--panel); border: 1px solid rgba(220,38,38,.2); border-left: 3px solid var(--red); border-radius: var(--radius-lg); padding: 14px 18px; max-width: 340px; box-shadow: var(--shadow-md); animation: slideIn .2s ease; }
+    .error-popup.show { display: flex; gap: 10px; align-items: flex-start; }
+    .error-popup-body { flex: 1; }
+    .error-popup-title { font-size: 13px; font-weight: 600; color: var(--red); margin-bottom: 3px; }
+    .error-popup-msg   { font-size: 12px; color: var(--ink-muted); line-height: 1.5; }
+    .error-popup-close { background: none; border: none; color: var(--ink-muted); cursor: pointer; font-size: 16px; flex-shrink: 0; }
+    @@keyframes slideIn { from { opacity:0; transform:translateX(12px); } to { opacity:1; transform:translateX(0); } }
+
+    @@media (max-width: 1024px) { .quick-form-row { grid-template-columns: 1fr 1fr; } }
+    @@media (max-width: 768px) { .quick-form-row { grid-template-columns: 1fr; } .filter-row { flex-direction: column; } .page-header { flex-direction: column; align-items: flex-start; gap: 10px; } }
+    @@media (max-width: 480px) { input, select { font-size: 16px; } }
+</style>
+}
+
+<div>
+    <div class="page-header">
+        <div>
+            <span class="page-title">Stock</span>
+        </div>
+        <div class="stat-pills">
+            <span class="badge badge-green">@totalOkAll OK</span>
+            <span class="badge badge-amber">@totalLowAll Low</span>
+            <span class="badge badge-neutral">@totalOutAll Out</span>
+        </div>
+    </div>
+    <!-- QUICK ADJUST -->
+     <div class="form-card">
+        <div class="form-card-title">Quick Adjustment</div>
+        <form id="quickAdjustForm" onsubmit="submitQuickForm(event)">
+            <div class="quick-form-row">
+                <div class="form-group">
+                    <label class="form-label">Product</label>
+                    <select name="productId" id="quickProductId" required>
+                        <option value="">Select Product</option>
+                        @foreach (var p in Model)
+                        { <option value="@p.ProductId">@p.ProductName — Stock: @p.StockQuantity</option> }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Quantity</label>
+                    <input type="number" id="quickQty" placeholder="0" min="1" required />
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Type</label>
+                    <select id="quickType">
+                        <option value="IN">Stock In</option>
+                        <option value="OUT">Stock Out</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Reason</label>
+                    <input type="text" id="quickReason" placeholder="Optional" />
+                </div>
+                <button type="submit" class="btn btn-primary">Apply</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- FILTER BAR -->
+    <div class="filter-bar">
+        <div class="filter-row">
+            <div class="search-wrap">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="searchInput" placeholder="Search by name, SKU or brand…"
+                       value="@curSearch" onkeydown="if(event.key==='Enter') applyFilters()" />
+            </div>
+            <div class="filter-group">
+                <div class="filter-group-label">Category</div>
+                <select id="filterCategory">
+                    <option value="">All</option>
+                    @foreach (dynamic cat in categoryList)
+                    {
+                        int cid = (int)cat.CategoryId; string cn = (string)cat.CategoryName;
+                        if (curCat == cid.ToString()) { <option value="@cid" selected="selected">@cn</option> }
+                        else { <option value="@cid">@cn</option> }
+                    }
+                </select>
+            </div>
+            <div class="filter-group">
+                <div class="filter-group-label">Brand</div>
+                <select id="filterBrand">
+                    <option value="">All</option>
+                    @foreach (var b in brandList)
+                    {
+                        if (curBrand==b) { <option value="@b" selected="selected">@b</option> }
+                        else             { <option value="@b">@b</option> }
+                    }
+                </select>
+            </div>
+            <div class="filter-group">
+                <div class="filter-group-label">Status</div>
+                <select id="filterStock">
+                    <option value="">All</option>
+                    @foreach (var (val, lbl) in new[] { ("ok","OK"), ("low","Low"), ("out","Out"), ("overstock","Overstock") })
+                    {
+                        if (curStock==val) { <option value="@val" selected="selected">@lbl</option> }
+                        else               { <option value="@val">@lbl</option> }
+                    }
+                </select>
+            </div>
+            <div class="filter-group">
+                <div class="filter-group-label">Sort</div>
+                <select id="filterSort" onchange="applyFilters()">
+                    @foreach (var (val, lbl) in new[] { ("name","Name A→Z"), ("name|desc","Name Z→A"), ("brand","Brand A→Z"), ("brand|desc","Brand Z→A"), ("category","Category"), ("saleprice","Price ↑"), ("saleprice|desc","Price ↓"), ("stock","Stock ↑"), ("stock|desc","Stock ↓") })
+                    {
+                        string sv = val.Contains('|') ? val.Split('|')[0] : val;
+                        string sdv = val.Contains('|') ? val.Split('|')[1] : "asc";
+                        bool sel = curSort==sv && curDir==sdv;
+                        if (sel) { <option value="@val" selected="selected">@lbl</option> }
+                        else     { <option value="@val">@lbl</option> }
+                    }
+                </select>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="applyFilters()">Search</button>
+            @if (!string.IsNullOrEmpty(curSearch)||!string.IsNullOrEmpty(curCat)||!string.IsNullOrEmpty(curBrand)||!string.IsNullOrEmpty(curStock))
+            { <button class="btn btn-secondary btn-sm" onclick="clearFilters()">Clear</button> }
+        </div>
+    </div>
+
+    
+   
+
+    <!-- TABLE -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Stock Overview</span>
+            <span id="stockCount" style="font-size:12px;color:var(--ink-muted);">@totalCount products</span>
+        </div>
+        <div class="table-wrap" id="stockTableWrap">
+            @await Html.PartialAsync("_StockTable", Model)
+        </div>
+    </div>
+</div>
+
+<!-- ERROR POPUP -->
+<div class="error-popup" id="errorPopup">
+    <div class="error-popup-body">
+        <div class="error-popup-title">Insufficient Stock</div>
+        <div class="error-popup-msg" id="errorPopupMsg"></div>
+    </div>
+    <button class="error-popup-close" onclick="hideError()">✕</button>
+</div>
+
+<!-- ADJUST MODAL -->
+<div class="modal-overlay" id="adjustModal">
+    <div class="modal-box" style="max-width:400px;">
+        <div class="modal-header">
+            <span class="modal-title">Adjust Stock</span>
+            <button class="modal-close" onclick="closeAdjustModal()">✕</button>
+        </div>
+        <div class="modal-product-info">
+            <div class="modal-product-name" id="modalProductName">—</div>
+            <div class="modal-product-meta" id="modalProductMeta">—</div>
+        </div>
+        <form id="adjustForm">
+            <input type="hidden" id="modalProductId" />
+            <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label">Quantity *</label>
+                <input type="number" id="modalQty" placeholder="0" min="1" required />
+            </div>
+            <div class="form-group" style="margin-bottom:16px;">
+                <label class="form-label">Reason</label>
+                <input type="text" id="modalReason" placeholder="Optional reason" />
+            </div>
+            <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-accent" style="flex:1;" onclick="submitAdjust('IN')">Stock In</button>
+                <button type="button" class="btn btn-danger" style="flex:1;" onclick="submitAdjust('OUT')">Stock Out</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    let currentParams = { search:'@curSearch', categoryId:'@curCat', brand:'@curBrand', stockStatus:'@curStock', sortBy:'@curSort', sortDir:'@curDir', page:@(ViewBag.CurrentPage??1) };
+
+    async function loadPage(page) { currentParams.page = page; await fetchTable(currentParams); }
+
+    function applyFilters() {
+        const sv = document.getElementById('filterSort').value;
+        const sp = sv.includes('|') ? sv.split('|') : [sv,'asc'];
+        currentParams = { search:document.getElementById('searchInput').value.trim(), categoryId:document.getElementById('filterCategory').value, brand:document.getElementById('filterBrand').value, stockStatus:document.getElementById('filterStock').value, sortBy:sp[0], sortDir:sp[1], page:1 };
+        fetchTable(currentParams);
+    }
+
+    function clearFilters() {
+        ['searchInput','filterCategory','filterBrand','filterStock'].forEach(id => document.getElementById(id).value='');
+        document.getElementById('filterSort').value='name';
+        currentParams = { search:'', categoryId:'', brand:'', stockStatus:'', sortBy:'name', sortDir:'asc', page:1 };
+        fetchTable(currentParams);
+    }
+
+    async function fetchTable(params) {
+        const wrap = document.getElementById('stockTableWrap');
+        wrap.style.opacity='0.4'; wrap.style.pointerEvents='none';
+        const qs = new URLSearchParams();
+        if (params.search) qs.set('search', params.search);
+        if (params.categoryId) qs.set('categoryId', params.categoryId);
+        if (params.brand) qs.set('brand', params.brand);
+        if (params.stockStatus) qs.set('stockStatus', params.stockStatus);
+        if (params.sortBy) qs.set('sortBy', params.sortBy);
+        if (params.sortDir) qs.set('sortDir', params.sortDir);
+        qs.set('page', params.page);
+        try {
+            const res = await fetch(`/Stock/StockPartial?${qs}`);
+            if (!res.ok) throw new Error();
+            const html = await res.text();
+            wrap.innerHTML = html;
+            const match = html.match(/data-total="(\d+)"/);
+            const el = document.getElementById('stockCount');
+            if (match && el) el.textContent = match[1] + ' products';
+            history.pushState(params, '', `/Stock/Stock?${qs}`);
+        } catch(e) { console.error(e); }
+        finally { wrap.style.opacity='1'; wrap.style.pointerEvents='auto'; }
+    }
+
+    function sortBy(col) {
+        const nd = (currentParams.sortBy===col && currentParams.sortDir==='asc') ? 'desc' : 'asc';
+        const tv = nd==='asc' ? col : col+'|desc';
+        const sel = document.getElementById('filterSort');
+        for (const o of sel.options) { if (o.value===tv) { sel.value=tv; break; } }
+        currentParams.sortBy=col; currentParams.sortDir=nd; currentParams.page=1;
+        fetchTable(currentParams);
+    }
+
+    window.addEventListener('popstate', e => { if (e.state) { currentParams=e.state; fetchTable(currentParams); } });
+
+    let errorTimer = null;
+    function showError(msg) {
+        document.getElementById('errorPopupMsg').textContent = msg;
+        document.getElementById('errorPopup').classList.add('show');
+        if (errorTimer) clearTimeout(errorTimer);
+        errorTimer = setTimeout(hideError, 5000);
+    }
+    function hideError() { document.getElementById('errorPopup').classList.remove('show'); }
+
+    async function postStock(productId, quantity, type, reason) {
+        const p = new URLSearchParams({ productId, quantity, type, reason });
+        const res = await fetch('/Stock/AddStock', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:p.toString() });
+        if (res.ok) fetchTable(currentParams);
+        else showError(await res.text());
+    }
+
+    async function submitQuickForm(e) {
+        e.preventDefault();
+        await postStock(document.getElementById('quickProductId').value, document.getElementById('quickQty').value, document.getElementById('quickType').value, document.getElementById('quickReason').value);
+    }
+
+    function openAdjustModal(id, name, stock, sku) {
+        document.getElementById('modalProductId').value = id;
+        document.getElementById('modalProductName').textContent = name;
+        document.getElementById('modalProductMeta').textContent = `SKU: ${sku||'—'} · Current: ${stock}`;
+        document.getElementById('modalQty').value = '';
+        document.getElementById('modalReason').value = '';
+        document.getElementById('adjustModal').classList.add('active');
+    }
+
+    function closeAdjustModal() { document.getElementById('adjustModal').classList.remove('active'); }
+
+    async function submitAdjust(type) {
+        const qty = document.getElementById('modalQty').value;
+        if (!qty || parseInt(qty) < 1) { showError('Please enter a valid quantity.'); return; }
+        closeAdjustModal();
+        await postStock(document.getElementById('modalProductId').value, qty, type, document.getElementById('modalReason').value);
+    }
+
+    document.getElementById('adjustModal').addEventListener('click', e => { if (e.target===e.currentTarget) closeAdjustModal(); });
+</script>
+}

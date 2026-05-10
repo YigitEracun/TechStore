@@ -1,0 +1,103 @@
+@model List<TechStore.Models.Product>
+
+@{
+    int currentPage = ViewBag.CurrentPage != null ? (int)ViewBag.CurrentPage : 1;
+    int totalPages  = ViewBag.TotalPages  != null ? (int)ViewBag.TotalPages  : 1;
+    int totalCount  = ViewBag.TotalCount  != null ? (int)ViewBag.TotalCount  : 0;
+    string curSort  = ViewBag.SortBy      ?? "newest";
+    string curDir   = ViewBag.SortDir     ?? "desc";
+
+    string Arrow(string col) {
+        if (curSort != col) return "<span class='sort-arrow' style='color:var(--border);'>⇅</span>";
+        return curDir == "asc"
+            ? "<span class='sort-arrow' style='color:var(--accent);'>↑</span>"
+            : "<span class='sort-arrow' style='color:var(--accent);'>↓</span>";
+    }
+}
+
+<span data-total="@totalCount" style="display:none;"></span>
+
+@if (!Model.Any())
+{
+    <div class="empty-state">
+        <div class="empty-state-icon">📦</div>
+        <div class="empty-state-text">No products found.</div>
+    </div>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th>SKU</th>
+                <th class="sortable @(curSort=="name"?"active":"")" onclick="sortBy('name')">Product @Html.Raw(Arrow("name"))</th>
+                <th class="sortable @(curSort=="category"?"active":"")" onclick="sortBy('category')">Category @Html.Raw(Arrow("category"))</th>
+                <th class="sortable @(curSort=="brand"?"active":"")" onclick="sortBy('brand')">Brand @Html.Raw(Arrow("brand"))</th>
+                <th class="sortable @(curSort=="saleprice"?"active":"")" onclick="sortBy('saleprice')">Cost / Sale @Html.Raw(Arrow("saleprice"))</th>
+                <th class="sortable @(curSort=="stock"?"active":"")" onclick="sortBy('stock')">Stock @Html.Raw(Arrow("stock"))</th>
+                <th class="sortable @(curSort=="added"?"active":"")" onclick="sortBy('added')">Added @Html.Raw(Arrow("added"))</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in Model)
+            {
+                var sc = p.StockQuantity == 0 ? "badge-red" : p.StockQuantity <= p.MinStockLevel ? "badge-amber" : "badge-green";
+                var bl = p.StockQuantity == 0 ? "Out" : p.StockQuantity <= p.MinStockLevel ? "Low" : "OK";
+                var safeName = p.ProductName.Replace("'","\\'").Replace("\"","&quot;");
+                <tr>
+                    <td data-label="SKU"><span class="sku-tag">@(p.SKU ?? "-")</span></td>
+                    <td data-label="Product"><span style="font-weight:500;color:var(--ink);">@p.ProductName</span></td>
+                    <td data-label="Category">
+                        @if (p.Category?.ParentCategory != null)
+                        { <div class="cat-path">@p.Category.ParentCategory.CategoryName</div> }
+                        <div class="cat-name">@(p.Category?.CategoryName ?? "-")</div>
+                    </td>
+                    <td data-label="Brand">
+                        @if (!string.IsNullOrEmpty(p.Brand)) { <span class="brand-tag">@p.Brand</span> }
+                        else { <span style="color:var(--border);">—</span> }
+                    </td>
+                    <td data-label="Price">
+                        <div class="price-cost">$@p.CostPrice.ToString("F2")</div>
+                        <div class="price-sale">$@p.SalePrice.ToString("F2")</div>
+                    </td>
+                    <td data-label="Stock">
+                        <span style="font-family:var(--font-mono);font-size:13px;font-weight:600;color:var(--ink);">@p.StockQuantity</span>
+                        <span class="badge @sc" style="margin-left:6px;">@bl</span>
+                    </td>
+                    <td data-label="Added" style="color:var(--ink-muted);font-size:12px;">@p.CreatedAt.ToString("dd/MM/yyyy")</td>
+                    <td data-label="Actions">
+                        <div class="actions-cell">
+                            <button class="btn btn-secondary btn-xs"
+                                onclick="openEditModal(@p.ProductId,'@safeName','@(p.Brand??"")',@p.CostPrice.ToString(System.Globalization.CultureInfo.InvariantCulture),@p.SalePrice.ToString(System.Globalization.CultureInfo.InvariantCulture),@p.StockQuantity,@p.MinStockLevel,@p.CategoryId)">
+                                Edit
+                            </button>
+                            <a href="/Product/Delete/@p.ProductId" class="btn btn-danger btn-xs"
+                               onclick="return confirm('Delete product?');">Delete</a>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @if (totalPages > 1)
+    {
+        <div class="table-footer">
+            <span class="table-footer-info">
+                Showing @((currentPage-1)*12+1)–@(Math.Min(currentPage*12,totalCount)) of @totalCount
+            </span>
+            <div class="pagination-pages">
+                <button class="page-btn @(currentPage==1?"disabled":"")" onclick="loadPage(@(currentPage-1))">‹</button>
+                @{int sp2=Math.Max(1,currentPage-2); int ep2=Math.Min(totalPages,currentPage+2);}
+                @if (sp2>1) { <button class="page-btn" onclick="loadPage(1)">1</button> @if(sp2>2){<span style="color:var(--ink-muted);padding:0 4px;">…</span>} }
+                @for (int pg=sp2; pg<=ep2; pg++) {
+                    if (pg==currentPage) { <button class="page-btn active">@pg</button> }
+                    else { <button class="page-btn" onclick="loadPage(@pg)">@pg</button> }
+                }
+                @if (ep2<totalPages) { @if(ep2<totalPages-1){<span style="color:var(--ink-muted);padding:0 4px;">…</span>} <button class="page-btn" onclick="loadPage(@totalPages)">@totalPages</button> }
+                <button class="page-btn @(currentPage==totalPages?"disabled":"")" onclick="loadPage(@(currentPage+1))">›</button>
+            </div>
+        </div>
+    }
+}

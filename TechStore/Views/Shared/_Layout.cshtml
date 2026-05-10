@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en" id="htmlRoot">
+<head>
+    <script>
+        // Flash önleme — CSS yüklenmeden önce tema uygula
+        (function() {
+            var s = localStorage.getItem('ts-theme');
+            var d = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (s === 'dark' || (!s && d)) document.documentElement.setAttribute('data-theme', 'dark');
+        })();
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TechStore — @ViewData["Title"]</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+    <style>
+        /* ── DESIGN TOKENS — LIGHT ───────────────────────────────────── */
+        :root {
+            --bg:           #fafafa;
+            --panel:        #ffffff;
+            --panel-alt:    #f5f5f5;
+            --border:       #e5e5e5;
+            --border-soft:  #ededed;
+            --ink:          #111111;
+            --ink-soft:     #525252;
+            --ink-muted:    #737373;
+            --accent:       #6082e6;
+            --accent-soft:  rgba(96,130,230,0.08);
+            --accent-mid:   rgba(96,130,230,0.16);
+            --green:        #16a34a;
+            --green-soft:   rgba(22,163,74,0.08);
+            --amber:        #d97706;
+            --amber-soft:   rgba(217,119,6,0.08);
+            --red:          #dc2626;
+            --red-soft:     rgba(220,38,38,0.08);
+            --purple:       #7c3aed;
+            --purple-soft:  rgba(124,58,237,0.08);
+            --radius:       8px;
+            --radius-lg:    12px;
+            --shadow:       0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04);
+            --shadow-md:    0 4px 12px rgba(0,0,0,0.08), 0 2px 4px rgba(0,0,0,0.04);
+            --font-mono:    'JetBrains Mono', 'Courier New', monospace;
+        }
+
+        /* ── DESIGN TOKENS — DARK ────────────────────────────────────── */
+        [data-theme="dark"] {
+            --bg:           #0f172a;
+            --panel:        rgba(30,41,59,0.8);
+            --panel-alt:    rgba(55,65,81,0.6);
+            --border:       rgba(255,255,255,0.08);
+            --border-soft:  rgba(255,255,255,0.05);
+            --ink:          #f3f4f6;
+            --ink-soft:     #d1d5db;
+            --ink-muted:    #9ca3af;
+            --accent:       #3b82f6;
+            --accent-soft:  rgba(59,130,246,0.12);
+            --accent-mid:   rgba(59,130,246,0.25);
+            --green:        #34d399;
+            --green-soft:   rgba(16,185,129,0.15);
+            --amber:        #fbbf24;
+            --amber-soft:   rgba(245,158,11,0.12);
+            --red:          #f87171;
+            --red-soft:     rgba(239,68,68,0.12);
+            --purple:       #a78bfa;
+            --purple-soft:  rgba(139,92,246,0.12);
+            --shadow:       0 4px 24px rgba(0,0,0,0.4);
+            --shadow-md:    0 8px 32px rgba(0,0,0,0.5);
+        }
+
+        /* Dark mode body gradient */
+        [data-theme="dark"] body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        }
+
+        /* Dark mode sidebar */
+        [data-theme="dark"] .sidebar {
+            background: rgba(15,23,42,0.95);
+            backdrop-filter: blur(15px);
+        }
+
+        /* Dark mode topbar */
+        [data-theme="dark"] .topbar {
+            background: rgba(15,23,42,0.9);
+            backdrop-filter: blur(10px);
+        }
+
+        /* Tema geçiş animasyonu */
+        *, *::before, *::after {
+            transition: background-color .2s ease, border-color .2s ease, color .15s ease;
+        }
+
+        /* ── RESET ───────────────────────────────────────────────────── */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        html, body {
+            height: 100%;
+            font-family: Inter, system-ui, sans-serif;
+            font-size: 14px;
+            color: var(--ink);
+            background: var(--bg);
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ── LAYOUT ──────────────────────────────────────────────────── */
+        .app-shell {
+            display: block;
+            min-height: 100vh;
+        }
+
+        /* ── SIDEBAR ─────────────────────────────────────────────────── */
+        .sidebar {
+            background: var(--panel);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            top: 0; left: 0;
+            width: 232px;
+            height: 100vh;
+            z-index: 100;
+            transition: transform .25s ease;
+        }
+
+        .sidebar-logo {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 20px 20px 24px;
+            border-bottom: 1px solid var(--border-soft);
+        }
+
+        .sidebar-logo-icon {
+            width: 28px; height: 28px;
+            border-radius: 7px;
+            background: var(--ink);
+            color: var(--panel);
+            display: grid; place-items: center;
+            font-weight: 700; font-size: 13px;
+            flex-shrink: 0;
+        }
+
+        .sidebar-logo-name {
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: -0.2px;
+            color: var(--ink);
+        }
+
+        .sidebar-logo-sub {
+            font-size: 11px;
+            color: var(--ink-muted);
+            margin-top: 1px;
+        }
+
+        .sidebar-nav {
+            flex: 1;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            overflow-y: auto;
+        }
+
+        .nav-section-label {
+            font-size: 10px;
+            font-weight: 600;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: .08em;
+            padding: 8px 12px 4px;
+            margin-top: 8px;
+        }
+
+        .nav-link {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            border-radius: var(--radius);
+            color: var(--ink-soft);
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 400;
+            transition: background .12s, color .12s;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            font-family: inherit;
+            width: 100%;
+            text-align: left;
+        }
+
+        .nav-link:hover {
+            background: var(--panel-alt);
+            color: var(--ink);
+        }
+
+        .nav-link.active {
+            background: var(--accent-soft);
+            color: var(--accent);
+            font-weight: 500;
+        }
+
+        .nav-link svg { flex-shrink: 0; }
+
+        .nav-badge {
+            margin-left: auto;
+            font-size: 10px;
+            font-weight: 600;
+            background: var(--accent);
+            color: white;
+            padding: 1px 6px;
+            border-radius: 99px;
+            min-width: 18px;
+            text-align: center;
+        }
+
+        /* Sidebar footer */
+        .sidebar-footer {
+            border-top: 1px solid var(--border);
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .sidebar-avatar {
+            width: 28px; height: 28px;
+            border-radius: 50%;
+            background: var(--panel-alt);
+            border: 1px solid var(--border);
+            display: grid; place-items: center;
+            font-size: 11px; font-weight: 600;
+            color: var(--ink-soft);
+            flex-shrink: 0;
+        }
+
+        .sidebar-user-name  { font-size: 12px; font-weight: 500; color: var(--ink); }
+        .sidebar-user-role  { font-size: 11px; color: var(--ink-muted); }
+
+        /* ── MAIN ────────────────────────────────────────────────────── */
+        .main-content {
+            margin-left: 232px;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            min-width: 0;
+            width: calc(100% - 232px);
+        }
+
+        /* ── TOPBAR ──────────────────────────────────────────────────── */
+        .topbar {
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+            padding: 0 28px;
+            height: 52px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+
+        .topbar-left { display: flex; align-items: center; gap: 12px; }
+
+        .topbar-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--ink);
+        }
+
+        .topbar-right { display: flex; align-items: center; gap: 8px; }
+
+        .theme-toggle {
+            width: 32px; height: 32px;
+            display: flex; align-items: center; justify-content: center;
+            background: var(--panel-alt);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            cursor: pointer;
+            font-size: 15px;
+            transition: background .15s, border-color .15s;
+        }
+
+        .theme-toggle:hover { background: var(--border); }
+
+        /* Hamburger */
+        .hamburger {
+            display: none;
+            background: none;
+            border: 1px solid var(--border);
+            cursor: pointer;
+            padding: 6px 8px;
+            border-radius: var(--radius);
+            flex-direction: column;
+            gap: 4px;
+            transition: background .15s;
+        }
+
+        .hamburger:hover { background: var(--panel-alt); }
+
+        .hamburger span {
+            display: block;
+            width: 16px; height: 1.5px;
+            background: var(--ink-soft);
+            border-radius: 1px;
+            transition: all .25s;
+        }
+
+        .hamburger.open span:nth-child(1) { transform: translateY(5.5px) rotate(45deg); }
+        .hamburger.open span:nth-child(2) { opacity: 0; }
+        .hamburger.open span:nth-child(3) { transform: translateY(-5.5px) rotate(-45deg); }
+
+        /* Overlay */
+        .sidebar-overlay {
+            display: none;
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,.3);
+            z-index: 99;
+        }
+
+        .sidebar-overlay.active { display: block; }
+
+        /* ── PAGE BODY ───────────────────────────────────────────────── */
+        .page-body {
+            flex: 1;
+            padding: 24px 28px;
+            min-width: 0;
+            overflow-x: auto;
+        }
+
+        /* ── GLOBAL COMPONENTS ───────────────────────────────────────── */
+
+        /* Cards */
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--border-soft);
+        }
+
+        .card-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--ink);
+        }
+
+        .card-body { padding: 18px; }
+
+        /* Buttons */
+        .btn {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 7px 14px;
+            border-radius: var(--radius);
+            font-size: 13px; font-weight: 500;
+            font-family: inherit; cursor: pointer;
+            transition: background .12s, border-color .12s, color .12s;
+            border: 1px solid transparent;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .btn-primary {
+            background: var(--ink);
+            color: var(--panel);
+            border-color: var(--ink);
+        }
+        .btn-primary:hover { background: #2a2a2a; color: var(--panel); text-decoration: none; }
+
+        .btn-secondary {
+            background: var(--panel);
+            color: var(--ink-soft);
+            border-color: var(--border);
+        }
+        .btn-secondary:hover { background: var(--panel-alt); color: var(--ink); }
+
+        .btn-accent {
+            background: var(--accent);
+            color: white;
+            border-color: var(--accent);
+        }
+        .btn-accent:hover { opacity: .88; color: white; text-decoration: none; }
+
+        .btn-ghost {
+            background: transparent;
+            color: var(--ink-soft);
+            border-color: transparent;
+        }
+        .btn-ghost:hover { background: var(--panel-alt); color: var(--ink); }
+
+        .btn-danger {
+            background: var(--red-soft);
+            color: var(--red);
+            border-color: rgba(220,38,38,.16);
+        }
+        .btn-danger:hover { background: rgba(220,38,38,.14); color: var(--red); text-decoration: none; }
+
+        .btn-sm { padding: 5px 10px; font-size: 12px; }
+        .btn-xs { padding: 3px 8px; font-size: 11px; }
+
+        /* Badges */
+        .badge {
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 2px 8px;
+            border-radius: 99px;
+            font-size: 11px; font-weight: 500;
+        }
+
+        .badge-green   { background: var(--green-soft);  color: var(--green); }
+        .badge-amber   { background: var(--amber-soft);  color: var(--amber); }
+        .badge-red     { background: var(--red-soft);    color: var(--red); }
+        .badge-blue    { background: var(--accent-soft); color: var(--accent); }
+        .badge-purple  { background: var(--purple-soft); color: var(--purple); }
+        .badge-neutral { background: var(--panel-alt);   color: var(--ink-soft); border: 1px solid var(--border); }
+
+        /* Form elements */
+        .form-group { display: flex; flex-direction: column; gap: 5px; }
+
+        .form-label {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--ink-soft);
+        }
+
+        input, select, textarea {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            color: var(--ink);
+            padding: 8px 12px;
+            font-size: 13px;
+            font-family: inherit;
+            width: 100%;
+            transition: border-color .15s, box-shadow .15s;
+            outline: none;
+        }
+
+        input:focus, select:focus, textarea:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-soft);
+        }
+
+        input::placeholder, textarea::placeholder { color: var(--ink-muted); }
+        select option { background: var(--panel); color: var(--ink); }
+
+        /* Table */
+        .table-wrap { overflow-x: auto; }
+
+        table { width: 100%; border-collapse: collapse; }
+
+        thead th {
+            padding: 9px 14px;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--ink-muted);
+            text-transform: uppercase;
+            letter-spacing: .06em;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+            background: var(--panel);
+            white-space: nowrap;
+        }
+
+        tbody tr {
+            border-bottom: 1px solid var(--border-soft);
+            transition: background .1s;
+        }
+
+        tbody tr:hover { background: var(--panel-alt); }
+        tbody tr:last-child { border-bottom: none; }
+
+        td {
+            padding: 11px 14px;
+            font-size: 13px;
+            color: var(--ink-soft);
+            vertical-align: middle;
+        }
+
+        /* Mono */
+        .mono {
+            font-family: var(--font-mono);
+            font-size: 12px;
+        }
+
+        /* Divider */
+        .divider { height: 1px; background: var(--border-soft); }
+
+        /* Empty state */
+        .empty-state {
+            text-align: center;
+            padding: 48px 20px;
+            color: var(--ink-muted);
+        }
+
+        .empty-state-icon { font-size: 36px; margin-bottom: 10px; }
+        .empty-state-text { font-size: 13px; }
+
+        /* ── PAGINATION ──────────────────────────────────────────────── */
+        .pagination {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 12px 18px;
+            border-top: 1px solid var(--border-soft);
+            flex-wrap: wrap; gap: 10px;
+        }
+
+        .pagination-info { font-size: 12px; color: var(--ink-muted); }
+
+        .pagination-pages { display: flex; align-items: center; gap: 4px; }
+
+        .page-btn {
+            min-width: 32px; height: 32px; padding: 0 8px;
+            display: inline-flex; align-items: center; justify-content: center;
+            border-radius: var(--radius);
+            font-size: 13px; font-weight: 500;
+            border: 1px solid var(--border);
+            color: var(--ink-soft);
+            background: var(--panel);
+            cursor: pointer; font-family: inherit;
+            transition: all .12s;
+        }
+
+        .page-btn:hover { background: var(--panel-alt); color: var(--ink); border-color: var(--border); }
+        .page-btn.active { background: var(--ink); color: var(--panel); border-color: var(--ink); cursor: default; }
+        .page-btn.disabled { opacity: .35; pointer-events: none; }
+
+        /* ── MODAL ───────────────────────────────────────────────────── */
+        .modal-overlay {
+            display: none;
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,.35);
+            z-index: 500;
+            align-items: center; justify-content: center;
+            padding: 20px;
+        }
+
+        .modal-overlay.active { display: flex; }
+
+        .modal-box {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 24px;
+            width: 100%; max-width: 480px;
+            max-height: 90vh; overflow-y: auto;
+            box-shadow: var(--shadow-md);
+        }
+
+        .modal-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 20px; padding-bottom: 14px;
+            border-bottom: 1px solid var(--border-soft);
+        }
+
+        .modal-title { font-size: 15px; font-weight: 600; color: var(--ink); }
+
+        .modal-close {
+            background: none; border: none; color: var(--ink-muted);
+            font-size: 18px; cursor: pointer; transition: color .12s;
+            padding: 2px; line-height: 1;
+        }
+
+        .modal-close:hover { color: var(--ink); }
+
+        .modal-footer {
+            display: flex; gap: 8px; justify-content: flex-end;
+            margin-top: 20px; padding-top: 16px;
+            border-top: 1px solid var(--border-soft);
+        }
+
+        /* ── SORTABLE HEADERS ────────────────────────────────────────── */
+        thead th.sortable { cursor: pointer; user-select: none; }
+        thead th.sortable:hover { color: var(--ink-soft); }
+        thead th.sortable.active { color: var(--accent); }
+        .sort-arrow { margin-left: 3px; font-size: 10px; }
+
+        /* ── RESPONSIVE ──────────────────────────────────────────────── */
+        @@media (max-width: 1024px) {
+            .main-content { margin-left: 0; width: 100%; }
+            .sidebar { transform: translateX(-100%); }
+            .sidebar.open { transform: translateX(0); box-shadow: var(--shadow-md); }
+            .hamburger { display: flex; }
+        }
+
+        @@media (max-width: 768px) {
+            .page-body { padding: 16px; }
+            .topbar { padding: 0 16px; }
+
+            table thead { display: none; }
+            table, tbody, tr, td { display: block; width: 100%; }
+            tbody tr {
+                background: var(--panel);
+                border: 1px solid var(--border);
+                border-radius: var(--radius-lg);
+                margin-bottom: 8px; padding: 12px;
+            }
+            tbody tr:hover { background: var(--panel-alt); }
+            td {
+                display: flex; align-items: flex-start; gap: 8px;
+                padding: 4px 0; border-bottom: none; font-size: 13px;
+            }
+            td::before {
+                content: attr(data-label);
+                font-size: 10px; font-weight: 600;
+                color: var(--ink-muted); text-transform: uppercase;
+                min-width: 80px; flex-shrink: 0; padding-top: 1px;
+            }
+            td:last-child { padding-top: 10px; margin-top: 6px; border-top: 1px solid var(--border-soft); }
+        }
+
+        @@media (max-width: 480px) {
+            input, select { font-size: 16px; }
+            .modal-box { padding: 18px; }
+        }
+    </style>
+
+    @RenderSection("Styles", required: false)
+</head>
+
+<body>
+    <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+    <div class="app-shell">
+        <!-- SIDEBAR -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-logo">
+                <div class="sidebar-logo-icon">T</div>
+                <div>
+                    <div class="sidebar-logo-name">TechStore</div>
+                    <div class="sidebar-logo-sub">Inventory</div>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <div class="nav-section-label">Main</div>
+
+                <a href="@Url.Action("Index","Dashboard")"
+                   class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString()=="Dashboard"?"active":"")"
+                   onclick="closeSidebar()">
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 10.5L10 3l7 7.5V17a1 1 0 01-1 1H4a1 1 0 01-1-1v-6.5z"/><path d="M7 18v-7h6v7"/>
+                    </svg>
+                    Dashboard
+                </a>
+
+                <a href="@Url.Action("Products","Product")"
+                   class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString()=="Product"?"active":"")"
+                   onclick="closeSidebar()">
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 7l7-4 7 4v9l-7 4-7-4V7z"/><path d="M10 3v13M3 7l7 4 7-4"/>
+                    </svg>
+                    Products
+                </a>
+
+                <a href="@Url.Action("Stock","Stock")"
+                   class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString()=="Stock"?"active":"")"
+                   onclick="closeSidebar()">
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 7h16M7 7v11M13 7v11"/>
+                    </svg>
+                    Stock
+                </a>
+
+                <a href="@Url.Action("Orders","Order")"
+                   class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString()=="Order"?"active":"")"
+                   onclick="closeSidebar()">
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 4h12l-1.5 9H5.5L4 4z"/><path d="M4 4H2M8 16a1 1 0 102 0 1 1 0 00-2 0M14 16a1 1 0 102 0 1 1 0 00-2 0"/>
+                    </svg>
+                    Orders
+                </a>
+
+                <a href="@Url.Action("Customers","Customer")"
+                   class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString()=="Customer"?"active":"")"
+                   onclick="closeSidebar()">
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="8" cy="7" r="3"/><path d="M2 17c0-3.314 2.686-6 6-6s6 2.686 6 6M14 7a3 3 0 010 6M18 17c0-2.21-1.343-4-3-4.8"/>
+                    </svg>
+                    Customers
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="sidebar-avatar">@((User.Identity?.Name ?? "A")[0].ToString().ToUpper())</div>
+                <div style="flex:1;min-width:0;">
+                    <div class="sidebar-user-name">@(User.Identity?.Name ?? "Admin")</div>
+                    <div class="sidebar-user-role">Store manager</div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <div class="main-content">
+            <header class="topbar">
+                <div class="topbar-left">
+                    <button class="hamburger" id="hamburger" onclick="toggleSidebar()">
+                        <span></span><span></span><span></span>
+                    </button>
+                    <span class="topbar-title">@ViewData["Title"]</span>
+                </div>
+                <div class="topbar-right">
+                    <span style="font-size:12px;color:var(--ink-muted);">@DateTime.Now.ToString("dd MMM yyyy")</span>
+                    <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Toggle theme" aria-label="Toggle light/dark theme">
+                        <span class="theme-toggle-icon" id="themeIcon">🌙</span>
+                    </button>
+                </div>
+            </header>
+
+            <main class="page-body">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    @RenderSection("Scripts", required: false)
+
+    <script>
+        // ── TEMA SİSTEMİ ──────────────────────────────────────────────
+        (function() {
+            const saved = localStorage.getItem('ts-theme');
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            const isDark = saved ? saved === 'dark' : prefersDark;
+            if (isDark) document.documentElement.setAttribute('data-theme', 'dark');
+        })();
+
+        function toggleTheme() {
+            const html = document.documentElement;
+            const isDark = html.getAttribute('data-theme') === 'dark';
+            if (isDark) {
+                html.removeAttribute('data-theme');
+                localStorage.setItem('ts-theme', 'light');
+                document.getElementById('themeIcon').textContent = '🌙';
+            } else {
+                html.setAttribute('data-theme', 'dark');
+                localStorage.setItem('ts-theme', 'dark');
+                document.getElementById('themeIcon').textContent = '☀️';
+            }
+        }
+
+        // İkon başlangıç durumunu ayarla
+        document.addEventListener('DOMContentLoaded', function() {
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            const icon = document.getElementById('themeIcon');
+            if (icon) icon.textContent = isDark ? '☀️' : '🌙';
+        });
+
+        // ── SIDEBAR ───────────────────────────────────────────────────
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('open');
+            document.getElementById('sidebarOverlay').classList.toggle('active');
+            document.getElementById('hamburger').classList.toggle('open');
+        }
+
+        function closeSidebar() {
+            document.getElementById('sidebar').classList.remove('open');
+            document.getElementById('sidebarOverlay').classList.remove('active');
+            document.getElementById('hamburger').classList.remove('open');
+        }
+
+        window.addEventListener('resize', () => {
+            if (window.innerWidth > 1024) closeSidebar();
+        });
+    </script>
+</body>
+</html>

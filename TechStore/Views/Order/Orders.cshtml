@@ -1,0 +1,562 @@
+@model List<TechStore.Models.Order>
+
+@{
+    ViewData["Title"] = "Orders";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var customers  = ViewBag.Customers as List<TechStore.Models.Customer> ?? new List<TechStore.Models.Customer>();
+    var categories = ViewBag.Categories as System.Collections.IEnumerable ?? new List<object>();
+    int selCustomer = ViewBag.SelectedCustomerId != null ? (int)ViewBag.SelectedCustomerId : 0;
+    int selCategory = ViewBag.SelectedCategoryId != null ? (int)ViewBag.SelectedCategoryId : 0;
+    string selStatus = ViewBag.SelectedStatus != null ? (string)ViewBag.SelectedStatus : "";
+    int currentPage = ViewBag.CurrentPage != null ? (int)ViewBag.CurrentPage : 1;
+    int totalPages  = ViewBag.TotalPages  != null ? (int)ViewBag.TotalPages  : 1;
+    int totalCount  = ViewBag.TotalCount  != null ? (int)ViewBag.TotalCount  : 0;
+
+    var filterParams = new System.Collections.Generic.Dictionary<string, string>();
+    if (selCustomer > 0) filterParams["customerId"] = selCustomer.ToString();
+    if (selCategory > 0) filterParams["categoryId"] = selCategory.ToString();
+    if (!string.IsNullOrEmpty(selStatus)) filterParams["status"] = selStatus;
+
+    string BuildPageUrl(int p) {
+        var all = new System.Collections.Generic.Dictionary<string, string>(filterParams);
+        all["page"] = p.ToString();
+        return "/Order/Orders?" + string.Join("&", all.Select(kv => $"{kv.Key}={kv.Value}"));
+    }
+}
+
+@section Styles {
+<style>
+    .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .page-title  { font-size: 18px; font-weight: 600; color: var(--ink); }
+    .page-count  { font-size: 13px; color: var(--ink-muted); margin-left: 8px; font-weight: 400; }
+
+    /* FORM */
+    .form-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px; margin-bottom: 14px; box-shadow: var(--shadow); }
+    .form-card-title { font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border-soft); }
+
+    .form-row { display: grid; gap: 10px; align-items: flex-end; margin-bottom: 10px; }
+    .form-row.customer-row { grid-template-columns: 1fr auto; }
+    .form-row.product-row  { grid-template-columns: 2fr 1fr auto; }
+    .form-row.action-row   { grid-template-columns: 1fr 1fr; margin-top: 14px; }
+
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-label { font-size: 12px; font-weight: 500; color: var(--ink-soft); }
+
+    .order-items-list { display: none; background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-top: 10px; }
+    .order-items-list.show { display: block; }
+    .order-items-list-title { font-size: 11px; font-weight: 600; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+
+    .item-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border-soft); font-size: 13px; color: var(--ink-soft); }
+    .item-row:last-child { border-bottom: none; }
+    .item-remove { background: none; border: none; color: var(--ink-muted); cursor: pointer; font-size: 14px; transition: color .12s; padding: 0 4px; }
+    .item-remove:hover { color: var(--red); }
+
+    /* FILTER */
+    .filter-bar { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 16px; margin-bottom: 14px; box-shadow: var(--shadow); }
+    .filter-row-inner { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 10px; align-items: flex-end; }
+    .filter-group { display: flex; flex-direction: column; gap: 4px; }
+    .filter-group-label { font-size: 10px; font-weight: 600; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .06em; }
+    .filter-btns { display: flex; gap: 6px; }
+
+    /* TABLE */
+    .order-id { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--accent); }
+    .order-items-cell { display: flex; flex-direction: column; gap: 2px; }
+    .order-item-line { font-size: 12px; color: var(--ink-muted); }
+    .order-item-line strong { color: var(--ink-soft); }
+    .order-total { font-family: var(--font-mono); font-size: 13px; font-weight: 600; color: var(--ink); }
+    .actions-cell { display: flex; gap: 5px; flex-wrap: wrap; }
+
+    /* EXPORT POPUP */
+    .export-trigger-wrap { position: relative; }
+    .export-popup {
+        display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 300;
+        width: 300px; background: var(--panel); border: 1px solid var(--border);
+        border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow-md);
+        animation: fadeIn .15s ease;
+    }
+    .export-popup.show { display: block; }
+    @@keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:translateY(0); } }
+    .export-popup-hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-soft); }
+    .export-popup-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+    .export-popup-close { background: none; border: none; color: var(--ink-muted); cursor: pointer; font-size: 16px; }
+    .export-range-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+    .export-range-btn {
+        display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 8px;
+        background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius);
+        cursor: pointer; font-family: inherit; transition: all .12s;
+    }
+    .export-range-btn:hover { border-color: var(--accent); background: var(--accent-soft); }
+    .export-range-btn.loading { opacity: .5; pointer-events: none; }
+    .export-range-icon { font-size: 18px; }
+    .export-range-label { font-size: 12px; font-weight: 600; color: var(--ink); }
+    .export-range-desc  { font-size: 10px; color: var(--ink-muted); }
+    .export-filters { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border-soft); }
+    .export-filter-label { font-size: 10px; font-weight: 600; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 3px; }
+    .export-popup-note { font-size: 10px; color: var(--ink-muted); margin-top: 10px; text-align: center; }
+
+    /* ERROR POPUP */
+    .error-popup { display: none; position: fixed; top: 20px; right: 20px; z-index: 9999; background: var(--panel); border: 1px solid rgba(220,38,38,.2); border-left: 3px solid var(--red); border-radius: var(--radius-lg); padding: 14px 18px; max-width: 340px; box-shadow: var(--shadow-md); }
+    .error-popup.show { display: flex; gap: 10px; align-items: flex-start; }
+    .error-popup-title { font-size: 13px; font-weight: 600; color: var(--red); margin-bottom: 3px; }
+    .error-popup-msg   { font-size: 12px; color: var(--ink-muted); line-height: 1.5; }
+    .error-popup-close { background: none; border: none; color: var(--ink-muted); cursor: pointer; font-size: 16px; flex-shrink: 0; }
+
+    @@media (max-width: 1024px) { .filter-row-inner { grid-template-columns: 1fr 1fr; } }
+    @@media (max-width: 768px) {
+        .page-header { flex-direction: column; align-items: flex-start; gap: 10px; }
+        .form-row.customer-row { grid-template-columns: 1fr; }
+        .form-row.product-row  { grid-template-columns: 1fr 1fr; }
+        .form-row.product-row button { grid-column: span 2; }
+        .filter-row-inner { grid-template-columns: 1fr; }
+    }
+    @@media (max-width: 480px) { input, select { font-size: 16px; } }
+</style>
+}
+
+<div>
+    <div class="page-header">
+        <div>
+            <span class="page-title">Orders</span>
+            <span class="page-count">@totalCount orders</span>
+        </div>
+    </div>
+
+    <!-- NEW ORDER -->
+    <div class="form-card">
+        <div class="form-card-title">New Order</div>
+        <form id="newOrderForm">
+            <div class="form-row customer-row">
+                <div class="form-group">
+                    <label class="form-label">Customer *</label>
+                    <select id="customerSelect" required>
+                        <option value="">Select Customer</option>
+                        @foreach (var c in customers)
+                        { <option value="@c.CustomerId">@c.FullName</option> }
+                    </select>
+                </div>
+                <button type="button" class="btn btn-secondary" onclick="openAddCustomerModal()">+ New</button>
+            </div>
+            <div class="form-row product-row">
+                <div class="form-group">
+                    <label class="form-label">Product</label>
+                    <select id="productSelect"><option value="">Select Product</option></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Qty</label>
+                    <input type="number" id="quantityInput" placeholder="1" min="1" />
+                </div>
+                <button type="button" class="btn btn-secondary" onclick="addOrderItem()">+ Add</button>
+            </div>
+            <div class="order-items-list" id="orderItemsList">
+                <div class="order-items-list-title">Order Items</div>
+                <div id="itemsList"></div>
+            </div>
+            <div class="form-row action-row">
+                <button type="submit" class="btn btn-primary">Create Order</button>
+                <button type="button" class="btn btn-secondary" onclick="resetOrderForm()">Reset</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- FILTERS -->
+    <div class="filter-bar">
+        <div class="filter-row-inner">
+            <div class="filter-group">
+                <div class="filter-group-label">Customer</div>
+                <select id="filterCustomer">
+                    <option value="">All Customers</option>
+                    @foreach (var c in customers)
+                    {
+                        if (selCustomer==c.CustomerId) { <option value="@c.CustomerId" selected="selected">@c.FullName</option> }
+                        else { <option value="@c.CustomerId">@c.FullName</option> }
+                    }
+                </select>
+            </div>
+            <div class="filter-group">
+                <div class="filter-group-label">Category</div>
+                <select id="filterCategory">
+                    <option value="">All Categories</option>
+                    @if (ViewBag.Categories != null)
+                    {
+                        foreach (var cat in ViewBag.Categories)
+                        {
+                            int cid = (int)cat.CategoryId; string cn = (string)cat.CategoryName;
+                            if (selCategory==cid) { <option value="@cid" selected="selected">@cn</option> }
+                            else { <option value="@cid">@cn</option> }
+                        }
+                    }
+                </select>
+            </div>
+            <div class="filter-group">
+                <div class="filter-group-label">Status</div>
+                <select id="filterStatus">
+                    <option value="">All</option>
+                    @foreach (var (val, lbl) in new[] { ("Pending","Pending"), ("Completed","Completed"), ("Cancelled","Cancelled") })
+                    {
+                        if (selStatus==val) { <option value="@val" selected="selected">@lbl</option> }
+                        else               { <option value="@val">@lbl</option> }
+                    }
+                </select>
+            </div>
+            <div class="filter-btns">
+                <button class="btn btn-primary btn-sm" onclick="applyFilters()">Filter</button>
+                <button class="btn btn-secondary btn-sm" onclick="resetFilters()">Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TABLE -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Order List</span>
+            <div style="display:flex;align-items:center;gap:10px;">
+                <span style="font-size:12px;color:var(--ink-muted);">@totalCount orders</span>
+                <div class="export-trigger-wrap">
+                    <button class="btn btn-secondary btn-sm" onclick="toggleExportPopup()">↓ Export Excel</button>
+                    <div class="export-popup" id="exportPopup">
+                        <div class="export-popup-hd">
+                            <span class="export-popup-title">Export to Excel</span>
+                            <button class="export-popup-close" onclick="closeExportPopup()">✕</button>
+                        </div>
+                        <div class="export-range-grid">
+                            <button class="export-range-btn" id="expBtn-today" onclick="exportExcel('today')">
+                                <span class="export-range-icon">📅</span>
+                                <span class="export-range-label">Today</span>
+                                <span class="export-range-desc">Current day</span>
+                            </button>
+                            <button class="export-range-btn" id="expBtn-7days" onclick="exportExcel('7days')">
+                                <span class="export-range-icon">📆</span>
+                                <span class="export-range-label">7 Days</span>
+                                <span class="export-range-desc">Past week</span>
+                            </button>
+                            <button class="export-range-btn" id="expBtn-30days" onclick="exportExcel('30days')">
+                                <span class="export-range-icon">🗓️</span>
+                                <span class="export-range-label">30 Days</span>
+                                <span class="export-range-desc">Past month</span>
+                            </button>
+                            <button class="export-range-btn" id="expBtn-year" onclick="exportExcel('year')">
+                                <span class="export-range-icon">📊</span>
+                                <span class="export-range-label">This Year</span>
+                                <span class="export-range-desc">@DateTime.Now.Year</span>
+                            </button>
+                        </div>
+                        <div class="export-filters">
+                            <div>
+                                <div class="export-filter-label">Status</div>
+                                <select id="exportStatus" style="width:100%;">
+                                    <option value="">All</option>
+                                    <option value="Completed">Completed</option>
+                                    <option value="Pending">Pending</option>
+                                    <option value="Cancelled">Cancelled</option>
+                                </select>
+                            </div>
+                            <div>
+                                <div class="export-filter-label">Customer</div>
+                                <select id="exportCustomer" style="width:100%;">
+                                    <option value="">All</option>
+                                    @foreach (var c in customers)
+                                    { <option value="@c.CustomerId">@c.FullName</option> }
+                                </select>
+                            </div>
+                            <div>
+                                <div class="export-filter-label">Product</div>
+                                <select id="exportProduct" style="width:100%;">
+                                    <option value="">All</option>
+                                    @{
+                                        var expProds = ViewBag.Products != null
+                                            ? ((System.Collections.IEnumerable)ViewBag.Products).Cast<dynamic>().ToList()
+                                            : new List<dynamic>();
+                                    }
+                                    @foreach (var p in expProds)
+                                    { <option value="@p.id">@p.name</option> }
+                                </select>
+                            </div>
+                        </div>
+                        <div class="export-popup-note">3 sheets: Orders · Summary · Product Sales</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="table-wrap">
+            @if (!Model.Any())
+            {
+                <div class="empty-state">
+                    <div class="empty-state-icon">🛒</div>
+                    <div class="empty-state-text">No orders found.</div>
+                </div>
+            }
+            else
+            {
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Order ID</th><th>Customer</th><th>Items</th>
+                            <th>Total</th><th>Status</th><th>Created</th><th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var o in Model)
+                        {
+                            var done = o.Status == "Completed";
+                            var canc = o.Status == "Cancelled";
+                            var bc = o.Status=="Completed" ? "badge-green" : o.Status=="Cancelled" ? "badge-neutral" : "badge-amber";
+                            <tr>
+                                <td data-label="Order ID"><span class="order-id">#@o.OrderId</span></td>
+                                <td data-label="Customer" style="font-weight:500;color:var(--ink);">@(o.Customer?.FullName ?? "—")</td>
+                                <td data-label="Items">
+                                    <div class="order-items-cell">
+                                        @if (o.OrderItems != null && o.OrderItems.Any())
+                                        {
+                                            @foreach (var item in o.OrderItems)
+                                            {
+                                                <div class="order-item-line">
+                                                    <strong>@(item.Product?.ProductName ?? "Unknown")</strong>
+                                                    ×@item.Quantity
+                                                    <span>$@item.UnitPrice.ToString("F2")</span>
+                                                </div>
+                                            }
+                                        }
+                                        else { <span style="color:var(--ink-muted);font-size:12px;">No items</span> }
+                                    </div>
+                                </td>
+                                <td data-label="Total"><span class="order-total">$@o.TotalPrice.ToString("F2")</span></td>
+                                <td data-label="Status"><span class="badge @bc">@o.Status</span></td>
+                                <td data-label="Created" style="color:var(--ink-muted);font-size:12px;">@o.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td data-label="Actions">
+                                    <div class="actions-cell">
+                                        @if (!done && !canc)
+                                        {
+                                            <button type="button" class="btn btn-secondary btn-xs" onclick="completeOrder(@o.OrderId)">Complete</button>
+                                            <form method="post" action="/Order/UpdateStatus/@o.OrderId" style="display:inline;">
+                                                <input type="hidden" name="status" value="Cancelled" />
+                                                <button type="submit" class="btn btn-ghost btn-xs" onclick="return confirm('Cancel order #@o.OrderId?');">Cancel</button>
+                                            </form>
+                                        }
+                                        @if (done)
+                                        {
+                                            <a href="/Invoice/Download/@o.OrderId" class="btn btn-secondary btn-xs" target="_blank">Invoice</a>
+                                        }
+                                        <a href="/Order/Delete/@o.OrderId" class="btn btn-danger btn-xs"
+                                           onclick="return confirm('Delete order #@o.OrderId permanently?');">Delete</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                @if (totalPages > 1)
+                {
+                    <div class="table-footer" style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid var(--border-soft);flex-wrap:wrap;gap:8px;">
+                        <span style="font-size:12px;color:var(--ink-muted);">
+                            Showing @((currentPage-1)*12+1)–@(Math.Min(currentPage*12,totalCount)) of @totalCount
+                        </span>
+                        <div class="pagination-pages">
+                            @if (currentPage>1) { <a class="page-btn" href="@BuildPageUrl(currentPage-1)">‹</a> }
+                            else { <span class="page-btn disabled">‹</span> }
+                            @{ int sp2=Math.Max(1,currentPage-2); int ep2=Math.Min(totalPages,currentPage+2); }
+                            @if(sp2>1){ <a class="page-btn" href="@BuildPageUrl(1)">1</a> @if(sp2>2){<span style="color:var(--ink-muted);padding:0 4px;">…</span>} }
+                            @for(int pg=sp2;pg<=ep2;pg++){
+                                if(pg==currentPage){ <span class="page-btn active">@pg</span> }
+                                else { <a class="page-btn" href="@BuildPageUrl(pg)">@pg</a> }
+                            }
+                            @if(ep2<totalPages){ @if(ep2<totalPages-1){<span style="color:var(--ink-muted);padding:0 4px;">…</span>} <a class="page-btn" href="@BuildPageUrl(totalPages)">@totalPages</a> }
+                            @if(currentPage<totalPages){ <a class="page-btn" href="@BuildPageUrl(currentPage+1)">›</a> }
+                            else { <span class="page-btn disabled">›</span> }
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+<!-- ERROR POPUP -->
+<div class="error-popup" id="errorPopup">
+    <div style="flex:1;">
+        <div class="error-popup-title">Insufficient Stock</div>
+        <div class="error-popup-msg" id="errorPopupMsg"></div>
+    </div>
+    <button class="error-popup-close" onclick="hideError()">✕</button>
+</div>
+
+<!-- ADD CUSTOMER MODAL -->
+<div class="modal-overlay" id="addCustomerModal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <span class="modal-title">New Customer</span>
+            <button class="modal-close" onclick="closeAddCustomerModal()">✕</button>
+        </div>
+        <form id="addCustomerForm">
+            <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label">Full Name *</label>
+                <input type="text" id="customerFullName" placeholder="John Doe" required />
+            </div>
+            <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label">Email</label>
+                <input type="email" id="customerEmail" placeholder="john@example.com" />
+            </div>
+            <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label">Phone</label>
+                <input type="text" id="customerPhone" placeholder="+90 555 000 0000" />
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeAddCustomerModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    const productsData = @Html.Raw(ViewBag.ProductsJson ?? "[]");
+
+    const productSelect = document.getElementById('productSelect');
+    productsData.forEach(p => {
+        const o = document.createElement('option');
+        o.value = p.id;
+        o.textContent = `${p.name}${p.sku?' ('+p.sku+')':''} — $${p.price.toFixed(2)}`;
+        productSelect.appendChild(o);
+    });
+
+    let orderItems = [];
+
+    function addOrderItem() {
+        const productId = parseInt(productSelect.value);
+        const quantity  = parseInt(document.getElementById('quantityInput').value);
+        if (!productId) { alert('Please select a product.'); return; }
+        if (!quantity || quantity < 1) { alert('Please enter a valid quantity.'); return; }
+        const product = productsData.find(p => p.id === productId);
+        const existing = orderItems.find(x => x.productId === productId);
+        if (existing) existing.quantity += quantity;
+        else orderItems.push({ productId, quantity, name: product.name, price: product.price });
+        updateItemsList();
+        productSelect.value = '';
+        document.getElementById('quantityInput').value = '';
+    }
+
+    function updateItemsList() {
+        const list = document.getElementById('itemsList');
+        const cont = document.getElementById('orderItemsList');
+        if (!orderItems.length) { cont.classList.remove('show'); list.innerHTML = ''; return; }
+        cont.classList.add('show');
+        list.innerHTML = orderItems.map((item, i) => `
+            <div class="item-row">
+                <span>${item.name} × ${item.quantity} = <strong>$${(item.price * item.quantity).toFixed(2)}</strong></span>
+                <button class="item-remove" onclick="removeItem(${i})">✕</button>
+            </div>`).join('');
+    }
+
+    function removeItem(i) { orderItems.splice(i, 1); updateItemsList(); }
+
+    function resetOrderForm() {
+        document.getElementById('customerSelect').value = '';
+        productSelect.value = '';
+        document.getElementById('quantityInput').value = '';
+        orderItems = [];
+        updateItemsList();
+    }
+
+    document.getElementById('newOrderForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const customerId = parseInt(document.getElementById('customerSelect').value);
+        if (!customerId) { alert('Please select a customer.'); return; }
+        if (!orderItems.length) { alert('Please add at least one product.'); return; }
+        const totalPrice = orderItems.reduce((s, i) => s + i.price * i.quantity, 0);
+        try {
+            const cr = await fetch(`/Order/Create?customerId=${customerId}&totalPrice=${totalPrice}`, { method:'POST' });
+            if (!cr.ok) throw new Error(await cr.text());
+            const { orderId } = await cr.json();
+            for (const item of orderItems) {
+                const r = await fetch(`/Order/AddItem?orderId=${orderId}&productId=${item.productId}&quantity=${item.quantity}`, { method:'POST' });
+                if (!r.ok) { await fetch(`/Order/Delete/${orderId}`); showError(await r.text()); return; }
+            }
+            alert('Order created!'); location.reload();
+        } catch (err) { showError(err.message); }
+    });
+
+    function applyFilters() {
+        const p = new URLSearchParams();
+        const c = document.getElementById('filterCustomer').value;
+        const cat = document.getElementById('filterCategory').value;
+        const s = document.getElementById('filterStatus').value;
+        if (c) p.append('customerId', c);
+        if (cat) p.append('categoryId', cat);
+        if (s) p.append('status', s);
+        window.location.href = '/Order/Orders' + (p.toString() ? '?' + p.toString() : '');
+    }
+
+    function resetFilters() { window.location.href = '/Order/Orders'; }
+
+    let errorTimer = null;
+    function showError(msg) {
+        document.getElementById('errorPopupMsg').textContent = msg;
+        document.getElementById('errorPopup').classList.add('show');
+        if (errorTimer) clearTimeout(errorTimer);
+        errorTimer = setTimeout(hideError, 5000);
+    }
+    function hideError() { document.getElementById('errorPopup').classList.remove('show'); }
+
+    async function completeOrder(orderId) {
+        if (!confirm(`Complete order #${orderId}? Stock will be reduced.`)) return;
+        const res = await fetch(`/Order/UpdateStatus/${orderId}`, {
+            method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'},
+            body: new URLSearchParams({ status:'Completed' }).toString()
+        });
+        if (res.ok || res.redirected) location.reload();
+        else showError(await res.text());
+    }
+
+    function toggleExportPopup() { document.getElementById('exportPopup').classList.toggle('show'); }
+    function closeExportPopup()  { document.getElementById('exportPopup').classList.remove('show'); }
+
+    document.addEventListener('click', function(e) {
+        const popup = document.getElementById('exportPopup');
+        if (!popup) return;
+        if (!popup.contains(e.target) && !e.target.closest('.export-trigger-wrap'))
+            popup.classList.remove('show');
+    });
+
+    function exportExcel(range) {
+        const status = document.getElementById('exportStatus').value;
+        const customer = document.getElementById('exportCustomer').value;
+        const product = document.getElementById('exportProduct').value;
+        const qs = new URLSearchParams({ range });
+        if (status) qs.set('status', status);
+        if (customer) qs.set('customerId', customer);
+        if (product) qs.set('productId', product);
+        const btn = document.getElementById(`expBtn-${range}`);
+        const orig = btn.innerHTML;
+        btn.innerHTML = `<span class="export-range-icon">⏳</span><span class="export-range-label">Wait…</span><span class="export-range-desc"> </span>`;
+        btn.classList.add('loading');
+        const a = document.createElement('a');
+        a.href = `/Order/ExportExcel?${qs}`; a.download = '';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(() => { btn.innerHTML = orig; btn.classList.remove('loading'); closeExportPopup(); }, 2500);
+    }
+
+    function openAddCustomerModal()  { document.getElementById('addCustomerModal').classList.add('active'); }
+    function closeAddCustomerModal() { document.getElementById('addCustomerModal').classList.remove('active'); }
+    document.getElementById('addCustomerModal').addEventListener('click', e => { if (e.target===e.currentTarget) closeAddCustomerModal(); });
+
+    document.getElementById('addCustomerForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const fullName = document.getElementById('customerFullName').value.trim();
+        if (!fullName) { alert('Full name is required.'); return; }
+        try {
+            const res = await fetch('/Order/CreateCustomer', {
+                method:'POST', headers:{'Content-Type':'application/json'},
+                body: JSON.stringify({ fullName, email: document.getElementById('customerEmail').value.trim()||null, phone: document.getElementById('customerPhone').value.trim()||null })
+            });
+            if (!res.ok) throw new Error('Failed');
+            const data = await res.json();
+            const sel = document.getElementById('customerSelect');
+            const opt = document.createElement('option');
+            opt.value = data.id; opt.textContent = data.fullName;
+            sel.appendChild(opt); sel.value = data.id;
+            closeAddCustomerModal();
+        } catch (err) { alert('Error: ' + err.message); }
+    });
+</script>
+}

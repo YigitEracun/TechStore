@@ -1,0 +1,104 @@
+@model List<TechStore.Models.Customer>
+
+@{
+    int currentPage = ViewBag.CurrentPage != null ? (int)ViewBag.CurrentPage : 1;
+    int totalPages  = ViewBag.TotalPages  != null ? (int)ViewBag.TotalPages  : 1;
+    int totalCount  = ViewBag.TotalCount  != null ? (int)ViewBag.TotalCount  : 0;
+    string curSort  = ViewBag.SortBy      ?? "newest";
+}
+
+<span data-total="@totalCount" style="display:none;"></span>
+
+@if (!Model.Any())
+{
+    <div class="empty-state">
+        <div class="empty-state-icon">👥</div>
+        <div class="empty-state-text">No customers found.</div>
+    </div>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th class="sortable @(curSort=="name"||curSort=="name_desc"?"active":"")" onclick="sortCustomers('name')">Customer</th>
+                <th>Contact</th>
+                <th class="sortable @(curSort=="orders"?"active":"")" onclick="sortCustomers('orders')">Orders</th>
+                <th class="sortable @(curSort=="spent"?"active":"")" onclick="sortCustomers('spent')">Total Spent</th>
+                <th class="sortable @(curSort=="newest"||curSort=="oldest"?"active":"")" onclick="sortCustomers('date')">Since</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var c in Model)
+            {
+                var initials   = string.Join("", c.FullName.Split(' ').Take(2).Select(w => w[0])).ToUpper();
+                var orderCount = c.Orders?.Count ?? 0;
+                var totalSpent = c.Orders?.Where(o => o.Status == "Completed").Sum(o => o.TotalPrice) ?? 0;
+
+                <tr>
+                    <td data-label="Customer">
+                        <div class="customer-name-cell">
+                            <div class="avatar">@initials</div>
+                            <div>
+                                <div class="customer-name">@c.FullName</div>
+                                <div class="customer-id">#@c.CustomerId</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td data-label="Contact">
+                        <div class="contact-cell">
+                            @if (!string.IsNullOrEmpty(c.Email))
+                            { <div class="contact-line">✉️ @c.Email</div> }
+                            @if (!string.IsNullOrEmpty(c.Phone))
+                            { <div class="contact-line">📞 @c.Phone</div> }
+                            @if (string.IsNullOrEmpty(c.Email) && string.IsNullOrEmpty(c.Phone))
+                            { <span style="color:var(--ink-muted);font-size:12px;">—</span> }
+                        </div>
+                    </td>
+                    <td data-label="Orders">
+                        <span class="order-count-badge">@orderCount</span>
+                    </td>
+                    <td data-label="Spent">
+                        <span class="total-spent @(totalSpent==0?"zero":"")">$@totalSpent.ToString("N2")</span>
+                    </td>
+                    <td data-label="Since" style="color:var(--ink-muted);font-size:12px;">
+                        @c.CreatedAt.ToString("dd/MM/yyyy")
+                    </td>
+                    <td data-label="Actions">
+                        <div class="actions-cell">
+                            <button class="btn btn-secondary btn-xs" onclick="openCard(@c.CustomerId)">View</button>
+                            <button class="btn btn-ghost btn-xs"
+                                onclick="openEditModal(@c.CustomerId,'@c.FullName.Replace("'","\\'")',
+                                '@(c.Email??"")','@(c.Phone??"")')">
+                                Edit
+                            </button>
+                            <a href="/Customer/Delete/@c.CustomerId" class="btn btn-danger btn-xs"
+                               onclick="return confirm('Delete @Html.Raw(c.FullName.Replace("'","\\'"))? Their orders will remain.');">
+                                Delete
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @if (totalPages > 1)
+    {
+        <div class="table-footer">
+            <span class="table-footer-info">Showing @((currentPage-1)*12+1)–@(Math.Min(currentPage*12,totalCount)) of @totalCount</span>
+            <div class="pagination-pages">
+                <button class="page-btn @(currentPage==1?"disabled":"")" onclick="loadPage(@(currentPage-1))">‹</button>
+                @{ int sp2=Math.Max(1,currentPage-2); int ep2=Math.Min(totalPages,currentPage+2); }
+                @if(sp2>1){ <button class="page-btn" onclick="loadPage(1)">1</button> @if(sp2>2){<span style="color:var(--ink-muted);padding:0 4px;">…</span>} }
+                @for(int pg=sp2;pg<=ep2;pg++){
+                    if(pg==currentPage){ <button class="page-btn active">@pg</button> }
+                    else { <button class="page-btn" onclick="loadPage(@pg)">@pg</button> }
+                }
+                @if(ep2<totalPages){ @if(ep2<totalPages-1){<span style="color:var(--ink-muted);padding:0 4px;">…</span>} <button class="page-btn" onclick="loadPage(@totalPages)">@totalPages</button> }
+                <button class="page-btn @(currentPage==totalPages?"disabled":"")" onclick="loadPage(@(currentPage+1))">›</button>
+            </div>
+        </div>
+    }
+}
